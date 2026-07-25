@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import sys
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Iterable, Sequence
 
 
@@ -57,6 +60,12 @@ def format_text(record: dict[str, object]) -> str:
     return f'{date_text} {weekday:<9} ISO {iso_year}-W{iso_week:02d} day {ordinal:03d}'
 
 
+def save_to_db(path: Path, records: list[dict[str, object]]) -> int:
+    '''Persist records through the local store module.'''
+    from store import save_records
+    return save_records(path, records)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='dateinfo',
@@ -65,6 +74,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('start', type=parse_date, help='first date in ISO YYYY-MM-DD form')
     parser.add_argument('--range', dest='span', type=parse_span, default=1, metavar='DAYS', help='number of days to report')
     parser.add_argument('--json', action='store_true', help='print one JSON object per line')
+    parser.add_argument('--db', type=Path, help='append reports to a SQLite database')
+    parser.add_argument('--quiet', action='store_true', help='suppress the database confirmation')
     return parser
 
 
@@ -77,6 +88,14 @@ def run(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(record, sort_keys=True))
         else:
             print(format_text(record))
+    if args.db is not None:
+        try:
+            count = save_to_db(args.db, records)
+        except (OSError, sqlite3.Error) as exc:
+            print(f'dateinfo: cannot write database: {exc}', file=sys.stderr)
+            return 1
+        if not args.quiet:
+            print(f'saved {count} records to {args.db}', file=sys.stderr)
     return 0
 
 
